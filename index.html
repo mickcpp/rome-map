@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#e8e4dc">
+    <meta name="description" content="Esplora la mappa illustrata di Roma con zoom e spostamento fluidi.">
+    <title>Roma — mappa</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <main class="viewer" aria-label="Mappa di Roma">
+      <canvas id="map" class="map" tabindex="0" aria-label="Mappa interattiva di Roma. Trascina per spostarti e pizzica per ingrandire."></canvas>
+
+      <p class="hint" id="hint">Trascina per spostarti · pizzica per ingrandire</p>
+
+      <div class="controls" role="group" aria-label="Controlli della mappa">
+        <button class="control" id="zoom-in" type="button" aria-label="Ingrandisci" title="Ingrandisci">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+        <button class="control" id="fit-map" type="button" aria-label="Mostra tutta la mappa" title="Mostra tutta la mappa">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M3 3l6 6M16 3h5v5m0-5-6 6M8 21H3v-5m0 5 6-6m7 6h5v-5m0 5-6-6" /></svg>
+        </button>
+        <button class="control" id="zoom-out" type="button" aria-label="Riduci" title="Riduci">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+        </button>
+      </div>
+
+      <p class="notice" id="notice" role="status" hidden></p>
+
+      <section class="file-help" id="file-help" hidden>
+        <div class="file-help-card">
+          <h1>Apri la mappa</h1>
+          <p>Per navigarla, fai doppio clic su <strong>Apri mappa.cmd</strong> nella cartella del sito. Si aprirà nel browser e comparirà anche l’indirizzo da usare sul telefono.</p>
+        </div>
+      </section>
+    </main>
+    <script>
+      if (location.protocol === "file:") document.querySelector("#file-help").hidden = false;
+    </script>
+    <script type="module" src="./viewer.js"></script>
+  </body>
+</html>
