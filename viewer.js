@@ -1,10 +1,9 @@
 const canvas = document.querySelector("#map");
-const context = canvas.getContext("2d", { alpha: false, desynchronized: true });
+const context = canvas.getContext("2d", { alpha: true, desynchronized: true });
 const hint = document.querySelector("#hint");
 const notice = document.querySelector("#notice");
 const tileRoot = new URL("./tiles/", import.meta.url);
 
-const background = "#e8e4dc";
 const maxScale = 2.2;
 const cacheLimit = 56;
 const tileCache = new Map();
@@ -57,7 +56,7 @@ function clampCamera() {
 
 function fitMap() {
   if (!manifest || !width || !height) return;
-  fitScale = Math.min((width - 28) / manifest.width, (height - 28) / manifest.height);
+  fitScale = Math.min((width - 48) / manifest.width, (height - 48) / manifest.height);
   fitScale = Math.max(0.001, fitScale);
   camera = { x: manifest.width / 2, y: manifest.height / 2, scale: fitScale };
   requestDraw();
@@ -78,7 +77,7 @@ function resize() {
   if (!camera.scale) {
     fitMap();
   } else {
-    fitScale = Math.min((width - 28) / manifest.width, (height - 28) / manifest.height);
+    fitScale = Math.min((width - 48) / manifest.width, (height - 48) / manifest.height);
     fitScale = Math.max(0.001, fitScale);
     clampCamera();
     requestDraw();
@@ -126,22 +125,30 @@ function beginPinch() {
   };
 }
 
+function pointerPosition(event) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
+
 function pointerDown(event) {
   if (event.pointerType === "mouse" && event.button !== 0) return;
-  canvas.setPointerCapture(event.pointerId);
-  pointers.set(event.pointerId, { x: event.offsetX, y: event.offsetY });
+  if (event.cancelable) event.preventDefault();
+  try { canvas.setPointerCapture(event.pointerId); } catch { }
+  const point = pointerPosition(event);
+  pointers.set(event.pointerId, point);
   hideHint();
 
   if (pointers.size >= 2) {
     suppressTap = true;
+    lastTap = null;
     beginPinch();
   } else {
     gesture = {
       kind: "pan",
-      lastX: event.offsetX,
-      lastY: event.offsetY,
-      startX: event.offsetX,
-      startY: event.offsetY,
+      startX: point.x,
+      startY: point.y,
+      startCameraX: camera.x,
+      startCameraY: camera.y,
       moved: false,
     };
   }
@@ -149,7 +156,8 @@ function pointerDown(event) {
 
 function pointerMove(event) {
   if (!pointers.has(event.pointerId)) return;
-  pointers.set(event.pointerId, { x: event.offsetX, y: event.offsetY });
+  if (event.cancelable) event.preventDefault();
+  pointers.set(event.pointerId, pointerPosition(event));
 
   if (pointers.size >= 2) {
     const pair = [...pointers.values()].slice(0, 2);
@@ -167,29 +175,32 @@ function pointerMove(event) {
   if (gesture?.kind === "pan") {
     const point = pointers.get(event.pointerId);
     if (Math.hypot(point.x - gesture.startX, point.y - gesture.startY) > 6) gesture.moved = true;
-    camera.x -= (point.x - gesture.lastX) / camera.scale;
-    camera.y -= (point.y - gesture.lastY) / camera.scale;
-    gesture.lastX = point.x;
-    gesture.lastY = point.y;
+    camera.x = gesture.startCameraX - (point.x - gesture.startX) / camera.scale;
+    camera.y = gesture.startCameraY - (point.y - gesture.startY) / camera.scale;
     clampCamera();
     requestDraw();
   }
 }
 
 function pointerUp(event) {
-  const point = pointers.get(event.pointerId);
-  const tapCandidate = !suppressTap && gesture?.kind === "pan" && !gesture.moved;
+  if (event.cancelable) event.preventDefault();
+  const point = pointers.has(event.pointerId) ? pointerPosition(event) : null;
+  const moved = point && gesture?.kind === "pan"
+    ? Math.hypot(point.x - gesture.startX, point.y - gesture.startY) > 7
+    : false;
+  const tapCandidate = event.type === "pointerup" && !suppressTap && gesture?.kind === "pan" && !gesture.moved && !moved;
+  if (point) pointers.set(event.pointerId, point);
   pointers.delete(event.pointerId);
 
   if (pointers.size === 1) {
     const remaining = [...pointers.values()][0];
     gesture = {
       kind: "pan",
-      lastX: remaining.x,
-      lastY: remaining.y,
       startX: remaining.x,
       startY: remaining.y,
-      moved: false,
+      startCameraX: camera.x,
+      startCameraY: camera.y,
+      moved: suppressTap,
     };
   } else {
     gesture = null;
@@ -204,6 +215,8 @@ function pointerUp(event) {
     } else {
       lastTap = { x: point.x, y: point.y, time: now };
     }
+  } else if (pointers.size === 0) {
+    lastTap = null;
   }
   if (pointers.size === 0) suppressTap = false;
 }
@@ -290,20 +303,46 @@ function trimCache() {
 
 function draw() {
   frame++;
-  context.fillStyle = background;
-  context.fillRect(0, 0, width, height);
+  context.clearRect(0, 0, width, height);
   if (!manifest || !camera.scale) return;
 
+  const mapLeft = (0 - camera.x) * camera.scale + width / 2;
+  const mapTop = (0 - camera.y) * camera.scale + height / 2;
+  const mapWidth = manifest.width * camera.scale;
+  const mapHeight = manifest.height * camera.scale;
+
+  context.save();
+  context.shadowColor = "rgb(58 45 29 / 22%)";
+  context.shadowBlur = 16;
+  context.shadowOffsetY = 5;
+  context.fillStyle = "#faf6eb";
+  context.fillRect(mapLeft - 7, mapTop - 7, mapWidth + 14, mapHeight + 14);
+  context.restore();
+
+  context.save();
+  context.lineWidth = 1;
+  context.strokeStyle = "rgb(141 107 59 / 46%)";
+  context.strokeRect(mapLeft - 4, mapTop - 4, mapWidth + 8, mapHeight + 8);
+  context.strokeStyle = "rgb(255 255 255 / 84%)";
+  context.strokeRect(mapLeft - 2, mapTop - 2, mapWidth + 4, mapHeight + 4);
+  context.beginPath();
+  context.rect(mapLeft, mapTop, mapWidth, mapHeight);
+  context.clip();
   const selected = selectLevel();
   const selectedIndex = levels.indexOf(selected);
   for (let index = 0; index <= selectedIndex; index++) drawLevel(levels[index]);
+  context.restore();
   trimCache();
 }
 
-canvas.addEventListener("pointerdown", pointerDown);
-canvas.addEventListener("pointermove", pointerMove);
-canvas.addEventListener("pointerup", pointerUp);
-canvas.addEventListener("pointercancel", pointerUp);
+canvas.addEventListener("pointerdown", pointerDown, { passive: false });
+canvas.addEventListener("pointermove", pointerMove, { passive: false });
+canvas.addEventListener("pointerup", pointerUp, { passive: false });
+canvas.addEventListener("pointercancel", pointerUp, { passive: false });
+
+for (const name of ["gesturestart", "gesturechange", "gestureend"]) {
+  canvas.addEventListener(name, (event) => event.preventDefault(), { passive: false });
+}
 
 canvas.addEventListener("wheel", (event) => {
   event.preventDefault();
